@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Currency Tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, newspaper-graphics-desk money tool
+   IDEA: an airport FX board: one huge live number, history beneath
+   PICTURE: the converted amount, large, then the rate chart
+   COLOUR and TYPE: sky field, ink text, orange for the selected range; Outfit + Inter
+   LAYOUT: sky band with converter + result, then range tabs, chart, stats */
+:root{color-scheme:light dark;
+  --bg:light-dark(#f4f8fb,#0b1726);--card:light-dark(#ffffff,#12223a);
+  --ink:light-dark(#10223a,#e8f1f8);--mute:light-dark(#566a80,#9ab0c6);
+  --line:light-dark(#dde6ee,#23384f);--band:light-dark(#4fb3e8,#123a5c);
+  --bandink:light-dark(#10223a,#eaf6ff);--field:light-dark(#ffffff,#0b1726);
+  --sky:#4fb3e8;--stroke:light-dark(#1683c2,#5cc0f2);--acc:#ff7a1a;
+  --up:light-dark(#0c7f57,#4fd19c);--dn:light-dark(#c3361d,#ff8a73)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}
+.top{background:var(--band);color:var(--bandink)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font:600 clamp(28px,4vw,40px)/1.05 Outfit,sans-serif;margin:0 0 22px;text-wrap:balance}
+h2{font:600 22px/1.2 Outfit,sans-serif;margin:0 0 14px}
+.conv{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto minmax(0,1fr);gap:12px;align-items:end}
+label{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
+input,select{width:100%;height:52px;font:500 17px Inter,sans-serif;padding:0 14px;border-radius:12px;border:1px solid transparent;background:var(--field);color:var(--ink)}
+button{font:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.swap{height:52px;width:52px;border-radius:50%;border:0;background:var(--bandink);color:var(--band);font-size:22px}
+.res{margin-top:30px}
+#lead{font-size:17px;font-weight:500}
+#big{font:600 clamp(40px,9vw,92px)/1 Outfit,sans-serif;margin:6px 0 12px;overflow-wrap:anywhere}
+#rate{font-size:16px;font-weight:500}
+#asof{font-size:13px;opacity:.85;display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:4px}
+.ref{border:1px solid currentColor;background:none;color:inherit;border-radius:999px;padding:0 14px;height:36px;font-size:13px;font-weight:600}
+#err{background:light-dark(#fff1ec,#3a1a12);color:var(--dn);border-radius:12px;padding:12px 16px;margin:0 0 18px;font-size:15px}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.tab{background:var(--card);color:var(--ink);border:2px solid var(--line);border-radius:14px;padding:12px 16px;text-align:left;min-height:72px}
+.tab.on{border-color:var(--acc)}
+.tl{display:block;font-size:13px;color:var(--mute);font-weight:600}
+.tc{display:block;font:600 22px/1.3 Outfit,sans-serif;white-space:nowrap}
+.up{color:var(--up)}.dn{color:var(--dn)}
+.card{background:var(--card);border-radius:16px;padding:18px;border:1px solid var(--line)}
+.fig{position:relative;min-height:340px}.fig>svg{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y}
+.grid{stroke:var(--line)}.ax{fill:var(--mute);font:13px Inter,sans-serif}
+.ln{fill:none;stroke:var(--stroke);stroke-width:2.5;stroke-linejoin:round}
+.cross{stroke:var(--mute);stroke-dasharray:3 3}.dot{fill:var(--acc);stroke:var(--card);stroke-width:2}
+.empty{fill:var(--mute);font:15px Inter,sans-serif}
+#tip{position:absolute;transform:translateX(-50%);background:var(--ink);color:var(--card);font-size:13px;font-weight:500;padding:6px 10px;border-radius:8px;white-space:nowrap;pointer-events:none}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:16px}
+.st{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 16px}
+.sl{font-size:13px;color:var(--mute);font-weight:600}
+.sv{font:600 22px/1.3 Outfit,sans-serif;font-variant-numeric:tabular-nums}
+.sd{font-size:13px;color:var(--mute)}
+.note{font-size:13px;color:var(--mute);margin-top:18px}
+.note a{color:inherit}
+@media(max-width:700px){.conv{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}.amt{grid-column:1/-1}}
+@media(max-width:600px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.tab{padding:10px 12px}.tc{font-size:18px}.fig{min-height:280px}}
+@media(prefers-reduced-motion:no-preference){#big{transition:opacity .25s}#big.dim{opacity:.35}}
+</style>
+</head>
+<body>
+<header class="band top">
+  <div class="wrap">
+    <h1>Currency tracker</h1>
+    <div class="conv">
+      <div class="amt"><label for="amt">Amount</label><input id="amt" type="number" inputmode="decimal" min="0" step="any" value="1000"></div>
+      <div><label for="from">From</label><select id="from"><option>USD</option><option>INR</option><option>SGD</option><option>EUR</option><option>GBP</option></select></div>
+      <button class="swap" id="swap" aria-label="Swap currencies" title="Swap">⇄</button>
+      <div><label for="to">To</label><select id="to"><option>INR</option><option>USD</option><option>SGD</option><option>EUR</option><option>GBP</option></select></div>
+    </div>
+    <div class="res">
+      <div id="lead">1,000 USD =</div>
+      <div id="big" aria-live="polite">…</div>
+      <div id="rate">Loading rates…</div>
+      <div id="asof"><span id="asoft"></span><button class="ref" id="refresh">Refresh</button></div>
+    </div>
+  </div>
+</header>
+
+<main class="band">
+  <div class="wrap">
+    <div id="err" hidden></div>
+    <h2 id="ctitle">Rate history</h2>
+    <div class="tabs" id="tabs"></div>
+    <div class="card"><div class="fig"><svg id="chart" role="img" aria-label="Exchange rate chart"></svg><div id="tip" hidden></div></div></div>
+    <div class="stats" id="stats"></div>
+    <p class="note">Rates are European Central Bank reference rates from the free <a href="https://frankfurter.dev">Frankfurter API</a>. They update once each working day (around 16:00 CET). The page re-checks every 5 minutes.</p>
+  </div>
+</main>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const HOSTS = ['https://api.frankfurter.app', 'https://api.frankfurter.dev/v1'];
+const MONTHS = {'1M': 1, '1Y': 12, '5Y': 60};
+const LABEL = {'1M': '1 month', '1Y': '1 year', '5Y': '5 years'};
+const S = {from: 'USD', to: 'INR', amount: 1000, range: '1Y', series: [], latest: null};
+try { const saved = JSON.parse(localStorage.getItem('fx-tracker') || '{}'); for (const k of ['from','to','amount','range']) if (saved[k] !== undefined) S[k] = saved[k]; } catch (e) {}
+if (!MONTHS[S.range]) S.range = '1Y';
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const iso = d => d.toISOString().slice(0, 10);
+const ago = m => { const d = new Date(); d.setMonth(d.getMonth() - m); return iso(d); };
+const dp = v => v >= 100 ? 2 : v >= 1 ? 4 : 6;
+const fmt = (v, n) => v.toLocaleString(undefined, {minimumFractionDigits: n, maximumFractionDigits: n});
+const fdate = (s, o) => new Date(s + 'T00:00:00').toLocaleDateString(undefined, o);
+const LONG = {day: 'numeric', month: 'short', year: 'numeric'};
+const save = () => { try { localStorage.setItem('fx-tracker', JSON.stringify({from: S.from, to: S.to, amount: S.amount, range: S.range})); } catch (e) {} };
+const win = r => S.series.filter(p => p.d >= ago(MONTHS[r]));
+
+// One helper for every API call: try the main host, fall back to the mirror.
+async function api(path) {
+  let err;
+  for (const h of HOSTS) {
+    try { const r = await fetch(h + path); if (r.ok) return await r.json(); err = new Error('HTTP ' + r.status); }
+    catch (e) { err = e; }
+  }
+  throw err;
+}
+
+function fail(e) {
+  $('err').hidden = false;
+  $('err').textContent = "Couldn't reach the exchange-rate service. Check your internet connection and press Refresh. (" + (e && e.message || e) + ')';
+}
+
+async function loadCurrencies() {
+  const c = await api('/currencies');
+  const opts = Object.entries(c).map(([k, n]) => `<option value="${esc(k)}">${esc(k)} – ${esc(n)}</option>`).join('');
+  $('from').innerHTML = opts; $('to').innerHTML = opts;
+  if (!c[S.from]) S.from = 'USD';
+  if (!c[S.to]) S.to = 'INR';
+}
+
+async function loadLatest() {
+  if (S.from === S.to) { S.latest = {rate: 1, date: iso(new Date())}; return; }
+  const j = await api(`/latest?from=${S.from}&to=${S.to}`);
+  S.latest = {rate: j.rates[S.to], date: j.date};
+}
+
+async function loadSeries() {
+  if (S.from === S.to) { S.series = []; return; }
+  // One request for 5 years; 1M and 1Y are slices of it.
+  const j = await api(`/${ago(60)}..?from=${S.from}&to=${S.to}`);
+  S.series = Object.entries(j.rates).map(([d, r]) => ({d, v: r[S.to]})).sort((a, b) => a.d < b.d ? -1 : 1);
+  const L = S.latest, last = S.series[S.series.length - 1];
+  if (L && last && L.date > last.d) S.series.push({d: L.date, v: L.rate});
+}
+
+function renderResult() {
+  $('lead').textContent = `${fmt(S.amount, S.amount % 1 ? 2 : 0)} ${S.from} =`;
+  const L = S.latest; if (!L) return;
+  const out = S.amount * L.rate;
+  let txt;
+  try { txt = new Intl.NumberFormat(undefined, {style: 'currency', currency: S.to, maximumFractionDigits: 2}).format(out); }
+  catch (e) { txt = fmt(out, 2) + ' ' + S.to; }
+  $('big').textContent = txt;
+  $('rate').textContent = `1 ${S.from} = ${fmt(L.rate, dp(L.rate))} ${S.to}  ·  1 ${S.to} = ${fmt(1 / L.rate, dp(1 / L.rate))} ${S.from}`;
+  $('asoft').textContent = `Rate for ${fdate(L.date, LONG)} · checked ${new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}`;
+}
+
+function renderTabs() {
+  $('tabs').innerHTML = Object.keys(MONTHS).map(r => {
+    const w = win(r); let ch = '—', cls = '';
+    if (w.length > 1) { const p = (w[w.length - 1].v / w[0].v - 1) * 100; ch = (p >= 0 ? '▲ ' : '▼ ') + Math.abs(p).toFixed(2) + '%'; cls = p >= 0 ? 'up' : 'dn'; }
+    return `<button class="tab${r === S.range ? ' on' : ''}" data-r="${r}" aria-pressed="${r === S.range}"><span class="tl">${LABEL[r]}</span><span class="tc ${cls}">${ch}</span></button>`;
+  }).join('');
+  $('ctitle').textContent = `${S.from} → ${S.to}, last ${LABEL[S.range]}`;
+}
+
+const svg = $('chart'); let P = null;
+function draw() {
+  const W = svg.clientWidth, H = svg.clientHeight, w = win(S.range);
+  if (!W || !H) return;
+  if (w.length < 2) {
+    svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" class="empty">${S.from === S.to ? 'Pick two different currencies' : 'Loading history…'}</text>`;
+    P = null; return;
+  }
+  const narrow = W < 520, m = {l: narrow ? 8 : 64, r: 12, t: 16, b: 30};
+  const vs = w.map(p => p.v);
+  let lo = Math.min(...vs), hi = Math.max(...vs); const pad = (hi - lo) * 0.08 || hi * 0.01; lo -= pad; hi += pad;
+  const X = i => m.l + i / (w.length - 1) * (W - m.l - m.r);
+  const Y = v => m.t + (hi - v) / (hi - lo) * (H - m.t - m.b);
+  const line = w.map((p, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(p.v).toFixed(1)).join('');
+  const area = line + `L${X(w.length - 1)} ${H - m.b}L${m.l} ${H - m.b}Z`;
+  const n = dp(hi);
+  let g = '';
+  for (let k = 0; k <= 3; k++) {
+    const v = lo + (hi - lo) * k / 3, y = Y(v);
+    g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y}" y2="${y}" class="grid"/>` + (narrow ? '' : `<text x="${m.l - 8}" y="${y + 4}" text-anchor="end" class="ax">${fmt(v, n)}</text>`);
+  }
+  const xo = S.range === '1M' ? {day: 'numeric', month: 'short'} : {month: 'short', year: 'numeric'};
+  const cnt = narrow ? 2 : 4; let xl = '';
+  for (let k = 0; k < cnt; k++) {
+    const i = Math.round(k * (w.length - 1) / (cnt - 1));
+    xl += `<text x="${X(i)}" y="${H - 8}" text-anchor="${k === 0 ? 'start' : k === cnt - 1 ? 'end' : 'middle'}" class="ax">${fdate(w[i].d, xo)}</text>`;
+  }
+  svg.innerHTML = `<defs><linearGradient id="fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--sky);stop-opacity:.35"/><stop offset="1" style="stop-color:var(--sky);stop-opacity:0"/></linearGradient></defs>${g}<path d="${area}" fill="url(#fill)"/><path d="${line}" class="ln"/>${xl}<g id="hov"></g>`;
+  P = {w, X, Y, m, W, H};
+}
+const ro = new ResizeObserver(draw); ro.observe(svg);
+
+svg.addEventListener('pointermove', e => {
+  if (!P) return;
+  const x = e.clientX - svg.getBoundingClientRect().left;
+  const i = Math.max(0, Math.min(P.w.length - 1, Math.round((x - P.m.l) / (P.W - P.m.l - P.m.r) * (P.w.length - 1))));
+  const p = P.w[i], cx = P.X(i), cy = P.Y(p.v);
+  svg.querySelector('#hov').innerHTML = `<line x1="${cx}" x2="${cx}" y1="${P.m.t}" y2="${P.H - P.m.b}" class="cross"/><circle cx="${cx}" cy="${cy}" r="5" class="dot"/>`;
+  const tip = $('tip'); tip.hidden = false;
+  tip.textContent = `${fdate(p.d, LONG)}: ${fmt(p.v, dp(p.v))} ${S.to}`;
+  tip.style.left = Math.min(Math.max(cx, 90), P.W - 90) + 'px';
+  tip.style.top = Math.max(cy - 44, 0) + 'px';
+});
+svg.addEventListener('pointerleave', () => { const h = svg.querySelector('#hov'); if (h) h.innerHTML = ''; $('tip').hidden = true; });
+
+function renderStats() {
+  const w = win(S.range);
+  if (w.length < 2) { $('stats').innerHTML = ''; return; }
+  const vs = w.map(p => p.v), n = dp(vs[0]);
+  const hiI = vs.indexOf(Math.max(...vs)), loI = vs.indexOf(Math.min(...vs));
+  const avg = vs.reduce((a, b) => a + b, 0) / vs.length;
+  const items = [['High', vs[hiI], fdate(w[hiI].d, LONG)], ['Low', vs[loI], fdate(w[loI].d, LONG)], ['Average', avg, w.length + ' trading days'], ['Start of period', vs[0], fdate(w[0].d, LONG)]];
+  $('stats').innerHTML = items.map(([l, v, d]) => `<div class="st"><div class="sl">${l}</div><div class="sv">${fmt(v, n)}</div><div class="sd">${d}</div></div>`).join('');
+}
+
+function renderHistory() { renderTabs(); draw(); renderStats(); }
+
+let token = 0;
+async function refreshAll() {
+  const my = ++token;
+  $('err').hidden = true; save();
+  $('from').value = S.from; $('to').value = S.to;
+  $('big').classList.add('dim');
+  try { await loadLatest(); if (my !== token) return; renderResult(); }
+  catch (e) { if (my === token) fail(e); }
+  finally { $('big').classList.remove('dim'); }
+  S.series = []; renderHistory();
+  try { await loadSeries(); } catch (e) { if (my === token) fail(e); }
+  if (my === token) renderHistory();
+}
+
+$('amt').value = S.amount;
+$('amt').addEventListener('input', () => { S.amount = Math.max(0, parseFloat($('amt').value) || 0); renderResult(); save(); });
+$('from').addEventListener('change', () => { S.from = $('from').value; refreshAll(); });
+$('to').addEventListener('change', () => { S.to = $('to').value; refreshAll(); });
+$('swap').addEventListener('click', () => { [S.from, S.to] = [S.to, S.from]; refreshAll(); });
+$('refresh').addEventListener('click', refreshAll);
+$('tabs').addEventListener('click', e => { const b = e.target.closest('.tab'); if (!b) return; S.range = b.dataset.r; save(); renderHistory(); });
+
+renderTabs();
+(async () => {
+  try { await loadCurrencies(); } catch (e) { fail(e); }
+  await refreshAll();
+  setInterval(async () => { try { await loadLatest(); renderResult(); } catch (e) {} }, 5 * 60 * 1000);
+})();
+}
+</script>
+</body>
+</html>
